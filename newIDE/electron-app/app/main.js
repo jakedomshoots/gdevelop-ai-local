@@ -71,6 +71,17 @@ let mainWindows = new Set();
 let mainWindow = null; // Primary window reference for backwards compatibility
 let windowCounter = 0; // Counter for creating unique session partitions
 
+const assertTrustedByokAiSender = event => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const url = event.sender.getURL();
+  const expectedUrl = isDev
+    ? url.startsWith('http://localhost:3000/')
+    : url.startsWith('file://');
+  if (!window || !mainWindows.has(window) || !expectedUrl) {
+    throw new Error('BYOK AI requests are only available from the local editor window.');
+  }
+};
+
 // Parse arguments (knowing that in dev, we run electron with an argument,
 // so have to ignore one more).
 const argsParserOptions = {
@@ -435,16 +446,24 @@ app.on('ready', function() {
 
   // BYOK AI: only expose metadata to the renderer. API keys stay encrypted
   // with Electron safeStorage in the OS credential store and are used here.
-  ipcMain.handle('byok-ai-get-settings', async () => getByokAiSettings(app));
-  ipcMain.handle('byok-ai-configure', async (_event, settings) =>
-    configureByokAi({ app, safeStorage: electron.safeStorage }, settings || {})
-  );
-  ipcMain.handle('byok-ai-complete', async (_event, request) =>
-    completeByokAiRequest(
+  ipcMain.handle('byok-ai-get-settings', async event => {
+    assertTrustedByokAiSender(event);
+    return getByokAiSettings(app);
+  });
+  ipcMain.handle('byok-ai-configure', async (event, settings) => {
+    assertTrustedByokAiSender(event);
+    return configureByokAi(
+      { app, safeStorage: electron.safeStorage },
+      settings || {}
+    );
+  });
+  ipcMain.handle('byok-ai-complete', async (event, request) => {
+    assertTrustedByokAiSender(event);
+    return completeByokAiRequest(
       { app, safeStorage: electron.safeStorage },
       request || {}
-    )
-  );
+    );
+  });
 
   ipcMain.on('set-main-menu', (event, mainMenuTemplate) => {
     const window = BrowserWindow.fromWebContents(event.sender);

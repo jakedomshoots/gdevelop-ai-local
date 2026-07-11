@@ -52,8 +52,23 @@ const readConfig = app => {
 
 const writeConfig = (app, config) => {
   const configPath = getConfigPath(app);
-  fs.mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(configPath, JSON.stringify(config), { mode: 0o600 });
+  const directory = path.dirname(configPath);
+  const temporaryPath = path.join(
+    directory,
+    `${CONFIG_FILE_NAME}.${process.pid}.${Date.now()}.tmp`
+  );
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  try {
+    fs.writeFileSync(temporaryPath, JSON.stringify(config), { mode: 0o600 });
+    fs.renameSync(temporaryPath, configPath);
+  } catch (error) {
+    try {
+      fs.unlinkSync(temporaryPath);
+    } catch (cleanupError) {
+      // Best effort only: the temporary file contains only encrypted data.
+    }
+    throw error;
+  }
   try {
     fs.chmodSync(configPath, 0o600);
   } catch (error) {
