@@ -27,6 +27,7 @@ import defaultShortcuts from '../../KeyboardShortcuts/DefaultShortcuts';
 import AlertMessage from '../../UI/AlertMessage';
 import ErrorBoundary from '../../UI/ErrorBoundary';
 import CompactSelectField from '../../UI/CompactSelectField';
+import ByokAiSettingsPanel from './ByokAiSettingsPanel';
 const electron = optionalRequire('electron');
 
 type Props = {|
@@ -116,7 +117,10 @@ const PreferencesDialog = ({
             { value: 'preferences', label: <Trans>Preferences</Trans> },
             { value: 'shortcuts', label: <Trans>Keyboard Shortcuts</Trans> },
             ...(electron
-              ? [{ value: 'folders', label: <Trans>Folders</Trans> }]
+              ? [
+                  { value: 'byok-ai', label: <Trans>BYOK AI</Trans> },
+                  { value: 'folders', label: <Trans>Folders</Trans> },
+                ]
               : []),
           ]}
           // Enforce scroll on very small screens, because the tabs have long names.
@@ -694,6 +698,7 @@ const PreferencesDialog = ({
           )}
         </ColumnStackLayout>
       )}
+      {electron && currentTab === 'byok-ai' && <ByokAiSettingsPanel />}
       {currentTab === 'shortcuts' && (
         <Line expand>
           <Column expand noMargin>

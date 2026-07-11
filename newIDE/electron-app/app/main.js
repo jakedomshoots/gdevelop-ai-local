@@ -46,6 +46,11 @@ const {
 } = require('./LocalGDJSDevelopmentWatcher');
 const { setupWatcher, disableWatcher } = require('./LocalFilesystemWatcher');
 const { installCliInPath } = require('./InstallCliInPath');
+const {
+  complete: completeByokAiRequest,
+  configure: configureByokAi,
+  getPublicSettings: getByokAiSettings,
+} = require('./ByokAi');
 
 // Initialize `@electron/remote` module
 require('@electron/remote/main').initialize();
@@ -427,6 +432,19 @@ app.on('ready', function() {
     // vanishes on quit; APPIMAGE is the stable file path (still breaks if moved).
     return installCliInPath(process.env.APPIMAGE || process.execPath);
   });
+
+  // BYOK AI: only expose metadata to the renderer. API keys stay encrypted
+  // with Electron safeStorage in the OS credential store and are used here.
+  ipcMain.handle('byok-ai-get-settings', async () => getByokAiSettings(app));
+  ipcMain.handle('byok-ai-configure', async (_event, settings) =>
+    configureByokAi({ app, safeStorage: electron.safeStorage }, settings || {})
+  );
+  ipcMain.handle('byok-ai-complete', async (_event, request) =>
+    completeByokAiRequest(
+      { app, safeStorage: electron.safeStorage },
+      request || {}
+    )
+  );
 
   ipcMain.on('set-main-menu', (event, mainMenuTemplate) => {
     const window = BrowserWindow.fromWebContents(event.sender);
