@@ -63,6 +63,7 @@ import Stop from '../../UI/CustomSvgIcons/Stop';
 import AutoEditButton from './AutoEditButton';
 import { EditApprovalRow } from './EditApprovalRow';
 import { type EditApprovalRequest } from '../Utils';
+import { openByokAiSettings } from '../../Utils/ByokAi';
 
 const TOO_MANY_USER_MESSAGES_WARNING_COUNT = 15;
 const TOO_MANY_USER_MESSAGES_ERROR_COUNT = 20;
@@ -980,6 +981,17 @@ export const AiRequestChat: React.ComponentType<{
                               </Text>
                             </Column>
                           </LineStackLayout>
+                          <FlatButton
+                            label={<Trans>Use your own AI key</Trans>}
+                            onClick={() => {
+                              openByokAiSettings().catch(error =>
+                                console.error(
+                                  'Unable to open local BYOK AI:',
+                                  error
+                                )
+                              );
+                            }}
+                          />
                           {!automaticallyUseCreditsForAiRequests ? (
                             <FlatButton
                               leftIcon={<Coin fontSize="small" />}
