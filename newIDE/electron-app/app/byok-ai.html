@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GDevelop BYOK AI</title>
+    <style>
+      :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+      body { margin: 0; background: #18181c; color: #f5f5f7; }
+      main { max-width: 760px; margin: 0 auto; padding: 32px; }
+      h1 { font-size: 24px; margin: 0 0 8px; }
+      h2 { font-size: 18px; margin: 32px 0 8px; }
+      p { color: #b7b7c2; line-height: 1.45; }
+      label { display: block; margin-top: 16px; font-size: 14px; color: #d9d9e2; }
+      input, select, textarea { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid #4e4e5b; border-radius: 6px; background: #27272f; color: inherit; font: inherit; }
+      textarea { min-height: 120px; resize: vertical; }
+      .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+      button { border: 0; border-radius: 6px; padding: 10px 14px; font: inherit; cursor: pointer; background: #5958e8; color: white; }
+      button.secondary { background: #3a3a45; }
+      button:disabled { opacity: .55; cursor: wait; }
+      #status { margin-top: 16px; min-height: 1.4em; white-space: pre-wrap; color: #b7b7c2; }
+      #status.error { color: #ff8d8d; }
+      #answer { white-space: pre-wrap; line-height: 1.5; background: #22222a; border-radius: 6px; padding: 14px; margin-top: 12px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Bring your own AI provider</h1>
+      <p>Your key is handled only in this isolated desktop window, encrypted with macOS secure storage, and never placed in a project or browser storage.</p>
+
+      <label>Provider
+        <select id="provider">
+          <option value="openrouter">OpenRouter</option>
+          <option value="kimi">Kimi</option>
+          <option value="minimax">MiniMax</option>
+        </select>
+      </label>
+      <label>Model <input id="model" maxlength="160" /></label>
+      <label id="key-label">API key <input id="api-key" type="password" autocomplete="off" /></label>
+      <p id="key-help">Enter a key to save this provider. Changing providers always requires its own key.</p>
+      <div class="actions">
+        <button class="secondary" id="save">Save</button>
+        <button id="test">Save and test connection</button>
+      </div>
+      <div id="status" role="status"></div>
+
+      <section id="assistant" class="hidden">
+        <h2>Ask your provider</h2>
+        <p>This assistant gives a plan only. It cannot edit your game.</p>
+        <label>What do you want to build?<textarea id="prompt"></textarea></label>
+        <div class="actions"><button id="ask">Ask BYOK AI</button></div>
+        <div id="answer" class="hidden"></div>
+      </section>
+    </main>
+    <script>
+      (() => {
+        const api = window.gdevelopByokAi;
+        const defaults = { openrouter: 'moonshotai/kimi-k2.5', kimi: 'kimi-k2.7-code', minimax: 'MiniMax-M3' };
+        const provider = document.getElementById('provider');
+        const model = document.getElementById('model');
+        const apiKey = document.getElementById('api-key');
+        const keyLabel = document.getElementById('key-label');
+        const keyHelp = document.getElementById('key-help');
+        const status = document.getElementById('status');
+        const assistant = document.getElementById('assistant');
+        const prompt = document.getElementById('prompt');
+        const answer = document.getElementById('answer');
+        const controls = document.querySelectorAll('button, input, select, textarea');
+        let saved = { provider: 'openrouter', model: defaults.openrouter, configured: false };
+
+        const setStatus = (text, isError) => { status.textContent = text || ''; status.className = isError ? 'error' : ''; };
+        const setBusy = busy => controls.forEach(control => { control.disabled = busy; });
+        const render = () => {
+          provider.value = saved.provider;
+          model.value = saved.model;
+          assistant.classList.toggle('hidden', !saved.configured);
+          keyLabel.firstChild.textContent = saved.configured ? 'New API key (optional) ' : 'API key ';
+          keyHelp.textContent = saved.configured
+            ? 'A key is already stored for this provider. Leave this blank only to keep this provider and key.'
+            : 'Enter a key to save this provider.';
+        };
+        const save = async () => {
+          setBusy(true); setStatus(''); answer.classList.add('hidden');
+          try {
+            saved = await api.configure({ provider: provider.value, model: model.value, apiKey: apiKey.value });
+            apiKey.value = ''; render(); setStatus('Saved securely in macOS Keychain-backed storage.'); return true;
+          } catch (error) { setStatus(error.message || 'Could not save the provider settings.', true); return false; }
+          finally { setBusy(false); }
+        };
+        provider.addEventListener('change', () => { model.value = defaults[provider.value]; });
+        document.getElementById('save').addEventListener('click', save);
+        document.getElementById('test').addEventListener('click', async () => {
+          if (!(await save())) return;
+          setBusy(true);
+          try { const result = await api.complete({ userMessage: 'Reply with exactly: BYOK connection ready.' }); setStatus(`Connected to ${result.provider} / ${result.model}: ${result.content}`); }
+          catch (error) { setStatus(error.message || 'Connection test failed.', true); }
+          finally { setBusy(false); }
+        });
+        document.getElementById('ask').addEventListener('click', async () => {
+          if (!prompt.value.trim()) return;
+          setBusy(true); setStatus(''); answer.classList.add('hidden');
+          try { const result = await api.complete({ userMessage: prompt.value }); answer.textContent = result.content; answer.classList.remove('hidden'); }
+          catch (error) { setStatus(error.message || 'The provider request failed.', true); }
+          finally { setBusy(false); }
+        });
+        api.getSettings().then(settings => { saved = settings; render(); }).catch(error => setStatus(error.message || 'Could not load BYOK settings.', true));
+      })();
+    </script>
+  </body>
+</html>

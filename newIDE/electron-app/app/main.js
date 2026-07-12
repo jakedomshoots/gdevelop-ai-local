@@ -68,22 +68,66 @@ autoUpdater.autoDownload = false;
 // Keep a global reference of the window objects, if you don't, the windows will
 // be closed automatically when the JavaScript object is garbage collected.
 let mainWindows = new Set();
+let byokAiWindows = new Set();
 let mainWindow = null; // Primary window reference for backwards compatibility
 let windowCounter = 0; // Counter for creating unique session partitions
 
-const assertTrustedByokAiSender = event => {
+const isTopLevelFrame = event =>
+  event.senderFrame && event.senderFrame === event.sender.mainFrame;
+
+const assertTrustedEditorSender = event => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  const frame = event.senderFrame;
-  const isMainFrame = frame && frame === event.sender.mainFrame;
-  const url = frame ? frame.url : '';
-  const expectedUrl = isDev
-    ? url.startsWith('http://localhost:3000/')
-    : url.startsWith('file://');
-  if (!window || !mainWindows.has(window) || !isMainFrame || !expectedUrl) {
+  if (!window || !mainWindows.has(window) || !isTopLevelFrame(event)) {
     throw new Error(
-      'BYOK AI requests are only available from the local editor window.'
+      'This action is only available from a GDevelop editor window.'
     );
   }
+};
+
+const assertTrustedByokAiSender = event => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const url = event.senderFrame ? event.senderFrame.url : '';
+  if (
+    !window ||
+    !byokAiWindows.has(window) ||
+    !isTopLevelFrame(event) ||
+    !url.endsWith('/byok-ai.html')
+  ) {
+    throw new Error(
+      'BYOK AI is only available from its secure settings window.'
+    );
+  }
+};
+
+const openByokAiWindow = parentWindow => {
+  for (const window of byokAiWindows) {
+    if (!window.isDestroyed()) {
+      window.focus();
+      return;
+    }
+  }
+
+  const byokAiWindow = new BrowserWindow({
+    parent: parentWindow,
+    width: 820,
+    height: 760,
+    minWidth: 640,
+    minHeight: 600,
+    title: 'GDevelop BYOK AI',
+    backgroundColor: '#18181c',
+    webPreferences: {
+      preload: path.join(__dirname, 'ByokAiSecurePreload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  byokAiWindows.add(byokAiWindow);
+  byokAiWindow.on('closed', () => byokAiWindows.delete(byokAiWindow));
+  byokAiWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  byokAiWindow.webContents.on('will-navigate', event => event.preventDefault());
+  byokAiWindow.loadFile(path.join(__dirname, 'byok-ai.html'));
 };
 
 // Parse arguments (knowing that in dev, we run electron with an argument,
@@ -453,8 +497,14 @@ app.on('ready', function() {
     return installCliInPath(process.env.APPIMAGE || process.execPath);
   });
 
-  // BYOK AI: only expose metadata to the renderer. API keys stay encrypted
-  // with Electron safeStorage in the OS credential store and are used here.
+  // The legacy editor can only ask main to open the isolated BYOK window.
+  // It never gets an API key, encrypted payload, or provider-completion access.
+  ipcMain.handle('open-byok-ai-settings', async event => {
+    assertTrustedEditorSender(event);
+    openByokAiWindow(BrowserWindow.fromWebContents(event.sender));
+  });
+
+  // BYOK AI handlers are restricted to the isolated, context-isolated window.
   ipcMain.handle('byok-ai-get-settings', async event => {
     assertTrustedByokAiSender(event);
     return getByokAiSettings(app);
