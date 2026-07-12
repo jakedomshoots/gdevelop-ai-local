@@ -73,12 +73,16 @@ let windowCounter = 0; // Counter for creating unique session partitions
 
 const assertTrustedByokAiSender = event => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  const url = event.sender.getURL();
+  const frame = event.senderFrame;
+  const isMainFrame = frame && frame === event.sender.mainFrame;
+  const url = frame ? frame.url : '';
   const expectedUrl = isDev
     ? url.startsWith('http://localhost:3000/')
     : url.startsWith('file://');
-  if (!window || !mainWindows.has(window) || !expectedUrl) {
-    throw new Error('BYOK AI requests are only available from the local editor window.');
+  if (!window || !mainWindows.has(window) || !isMainFrame || !expectedUrl) {
+    throw new Error(
+      'BYOK AI requests are only available from the local editor window.'
+    );
   }
 };
 
@@ -317,9 +321,7 @@ function createNewWindow(windowArgs = args) {
       // Extract the theme background color passed via the features string
       // by WindowPortal (e.g. "...,themeBackgroundColor=%23282828").
       let backgroundColor = '#000';
-      const match = details.features.match(
-        /themeBackgroundColor=([^,]*)/
-      );
+      const match = details.features.match(/themeBackgroundColor=([^,]*)/);
       if (match) {
         try {
           backgroundColor = decodeURIComponent(match[1]);
@@ -360,8 +362,15 @@ function createNewWindow(windowArgs = args) {
   newWindow.webContents.on('did-create-window', (childWindow, details) => {
     require('@electron/remote/main').enable(childWindow.webContents);
 
-    if (!details.frameName || !details.frameName.startsWith('GDevelopWindowPortal')) {
-      console.warn(`Unexpected frameName for child window: ${details.frameName} - verify handling on Electron side.`);
+    if (
+      !details.frameName ||
+      !details.frameName.startsWith('GDevelopWindowPortal')
+    ) {
+      console.warn(
+        `Unexpected frameName for child window: ${
+          details.frameName
+        } - verify handling on Electron side.`
+      );
     }
 
     // Track child window by frameName so the renderer can look up its

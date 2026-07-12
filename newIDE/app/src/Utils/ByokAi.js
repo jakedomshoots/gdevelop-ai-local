@@ -15,7 +15,9 @@ export type ByokAiSettings = {|
 
 const requireDesktop = () => {
   if (!ipcRenderer) {
-    throw new Error('Bring Your Own Key AI is available in the desktop app only.');
+    throw new Error(
+      'Bring Your Own Key AI is available in the desktop app only.'
+    );
   }
   return ipcRenderer;
 };

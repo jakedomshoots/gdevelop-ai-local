@@ -21,9 +21,18 @@ const makeSafeStorage = () => ({
 const makeApp = directory => ({ getPath: () => directory });
 
 test('exposes the supported providers with direct chat-completion endpoints', () => {
-  assert.equal(PROVIDERS.kimi.endpoint, 'https://api.moonshot.ai/v1/chat/completions');
-  assert.equal(PROVIDERS.minimax.endpoint, 'https://api.minimax.io/v1/chat/completions');
-  assert.equal(PROVIDERS.openrouter.endpoint, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(
+    PROVIDERS.kimi.endpoint,
+    'https://api.moonshot.ai/v1/chat/completions'
+  );
+  assert.equal(
+    PROVIDERS.minimax.endpoint,
+    'https://api.minimax.io/v1/chat/completions'
+  );
+  assert.equal(
+    PROVIDERS.openrouter.endpoint,
+    'https://openrouter.ai/api/v1/chat/completions'
+  );
 });
 
 test('rejects an unsupported provider', () => {
@@ -34,16 +43,53 @@ test('uses a provider default model when model is blank', () => {
   assert.equal(normalizeModel('kimi', ''), 'kimi-k2.7-code');
 });
 
-test('stores an encrypted key while exposing only public metadata', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gdevelop-byok-test-'));
+test('requires a new key when switching providers', () => {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'gdevelop-byok-test-')
+  );
   const app = makeApp(directory);
   const safeStorage = makeSafeStorage();
 
-  const settings = configure({ app, safeStorage }, {
-    provider: 'kimi',
-    model: 'kimi-k2.7-code',
-    apiKey: 'test-secret',
-  });
+  configure(
+    { app, safeStorage },
+    {
+      provider: 'kimi',
+      model: 'kimi-k2.7-code',
+      apiKey: 'kimi-only-secret',
+    }
+  );
+
+  assert.throws(
+    () =>
+      configure(
+        { app, safeStorage },
+        {
+          provider: 'openrouter',
+          model: 'moonshotai/kimi-k2.5',
+          apiKey: '',
+        }
+      ),
+    /Enter an API key when changing providers/
+  );
+
+  assert.equal(getPublicSettings(app).provider, 'kimi');
+});
+
+test('stores an encrypted key while exposing only public metadata', () => {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'gdevelop-byok-test-')
+  );
+  const app = makeApp(directory);
+  const safeStorage = makeSafeStorage();
+
+  const settings = configure(
+    { app, safeStorage },
+    {
+      provider: 'kimi',
+      model: 'kimi-k2.7-code',
+      apiKey: 'test-secret',
+    }
+  );
 
   assert.deepEqual(settings, {
     provider: 'kimi',
